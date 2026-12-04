@@ -15,6 +15,7 @@ builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredServ
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AdminService>();
 builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<DistributorService>();
 
 
 var app = builder.Build();

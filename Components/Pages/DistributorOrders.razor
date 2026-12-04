@@ -1,0 +1,156 @@
+﻿@page "/distributor/orders"
+@attribute [Authorize(Roles = "Distributor")]
+@inject DistributorService DistSvc
+@inject IJSRuntime JS
+
+<PageTitle>Orders</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">Incoming orders</h3>
+    <select class="form-select" style="max-width:200px" @bind="statusFilter" @bind:after="Load">
+        <option value="">All orders</option>
+        <option value="Pending">Pending</option>
+        <option value="Confirmed">Confirmed</option>
+        <option value="Delivered">Delivered</option>
+        <option value="Cancelled">Cancelled</option>
+    </select>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (orders == null)
+{
+    <p>Loading...</p>
+}
+else if (orders.Count == 0)
+{
+    <p class="text-muted">No orders found.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr><th>#</th><th>Date</th><th>Shop</th><th>Total</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in orders)
+                {
+                    <tr>
+                        <td>@o.Id</td>
+                        <td>@o.OrderDate.ToString("dd MMM yyyy, hh:mm tt")</td>
+                        <td>
+                            <div class="fw-semibold">@o.ShopName</div>
+                            <div class="small text-muted">@o.OwnerName | @o.Phone | @o.City</div>
+                        </td>
+                        <td>Rs. @o.TotalAmount.ToString("#,##0.##")</td>
+                        <td><span class="badge @StatusClass(o.Status)">@o.Status</span></td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-outline-secondary btn-sm me-1" @onclick="() => ToggleItems(o)">
+                                @(openId == o.Id ? "Hide" : "View")
+                            </button>
+                            @if (o.Status == "Pending")
+                            {
+                                <button class="btn btn-success btn-sm me-1" @onclick='() => SetStatus(o, "Confirmed")'>Confirm</button>
+                                <button class="btn btn-outline-danger btn-sm" @onclick='() => SetStatus(o, "Cancelled")'>Cancel</button>
+                            }
+                            else if (o.Status == "Confirmed")
+                            {
+                                <button class="btn btn-success btn-sm me-1" @onclick='() => SetStatus(o, "Delivered")'>Mark delivered</button>
+                                <button class="btn btn-outline-danger btn-sm" @onclick='() => SetStatus(o, "Cancelled")'>Cancel</button>
+                            }
+                        </td>
+                    </tr>
+                    @if (openId == o.Id)
+                    {
+                        <tr class="table-light">
+                            <td colspan="6">
+                                <table class="table table-sm mb-2" style="max-width:640px">
+                                    <thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var i in items)
+                                        {
+                                            <tr>
+                                                <td>@i.ProductName</td>
+                                                <td>@i.Qty</td>
+                                                <td>Rs. @i.UnitPriceAtOrder.ToString("#,##0.##")</td>
+                                                <td>Rs. @i.LineTotal.ToString("#,##0.##")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                @if (!string.IsNullOrEmpty(o.Address))
+                                {
+                                    <div class="small"><strong>Deliver to:</strong> @o.Address, @o.City</div>
+                                }
+                                @if (!string.IsNullOrEmpty(o.Notes))
+                                {
+                                    <div class="small"><strong>Notes:</strong> @o.Notes</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [CascadingParameter] public Task<AuthenticationState>? AuthTask { get; set; }
+
+    private int distId;
+    private List<OrderSummary>? orders;
+    private List<OrderItem> items = new();
+    private string statusFilter = "";
+    private int openId;
+    private string? message;
+    private bool isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthTask!;
+        distId = int.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        openId = 0;
+        orders = await DistSvc.GetOrdersAsync(distId, string.IsNullOrEmpty(statusFilter) ? null : statusFilter);
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Pending" => "bg-warning text-dark",
+        "Confirmed" => "bg-info text-dark",
+        "Delivered" => "bg-success",
+        _ => "bg-secondary"
+    };
+
+    private async Task ToggleItems(OrderSummary o)
+    {
+        if (openId == o.Id)
+        {
+            openId = 0;
+            return;
+        }
+        items = await DistSvc.GetOrderItemsAsync(distId, o.Id);
+        openId = o.Id;
+    }
+
+    private async Task SetStatus(OrderSummary o, string newStatus)
+    {
+        if (newStatus == "Cancelled" &&
+            !await JS.InvokeAsync<bool>("confirm", $"Cancel order #{o.Id}? Stock will be returned."))
+            return;
+
+        var (ok, msg) = await DistSvc.UpdateOrderStatusAsync(distId, o.Id, newStatus);
+        message = msg;
+        isError = !ok;
+        await Load();
+    }
+}

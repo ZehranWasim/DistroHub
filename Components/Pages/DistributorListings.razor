@@ -1,0 +1,345 @@
+﻿@page "/distributor/listings"
+@attribute [Authorize(Roles = "Distributor")]
+@using System.ComponentModel.DataAnnotations
+@inject DistributorService DistSvc
+
+<PageTitle>My Listings</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">My listings</h3>
+    @if (!showForm)
+    {
+        <button class="btn btn-primary" @onclick="StartAdd">+ Add listing</button>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (showForm)
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5>@(form.Id == 0 ? "Add listing" : "Edit listing")</h5>
+
+            @if (form.Id == 0 && unlisted.Count == 0)
+            {
+                <p class="text-muted">You already list every product in the catalog. Ask the admin to add more products.</p>
+                <button class="btn btn-outline-secondary" @onclick="CancelForm">Close</button>
+            }
+            else
+            {
+                <EditForm Model="form" OnValidSubmit="SaveListing">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" />
+                    <div class="row">
+                        <div class="col-12 mb-3">
+                            <label class="form-label">Product</label>
+                            @if (form.Id == 0)
+                            {
+                                <InputSelect class="form-select" @bind-Value="form.ProductId">
+                                    <option value="0">-- Select a product --</option>
+                                    @foreach (var p in unlisted)
+                                    {
+                                        <option value="@p.Id">@p.Brand - @p.Name (@p.PackSize) - @p.CategoryName</option>
+                                    }
+                                </InputSelect>
+                            }
+                            else
+                            {
+                                <input class="form-control" value="@form.ProductLabel" disabled />
+                            }
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Price per unit (Rs.)</label>
+                            <InputNumber class="form-control" @bind-Value="form.Price" />
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Stock available</label>
+                            <InputNumber class="form-control" @bind-Value="form.Stock" />
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Minimum order qty</label>
+                            <InputNumber class="form-control" @bind-Value="form.MinOrderQty" />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary me-2" disabled="@busy">Save</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Cancel</button>
+                </EditForm>
+            }
+        </div>
+    </div>
+}
+
+@if (TierListing != null)
+{
+    <div class="card mb-4 border-primary">
+        <div class="card-body">
+            <div class="d-flex justify-content-between">
+                <h5>Bulk tiers: @TierListing.ProductName</h5>
+                <button type="button" class="btn-close" @onclick="CloseTiers"></button>
+            </div>
+            <p class="text-muted small">
+                Normal price Rs. @Fmt(TierListing.Price), minimum order @TierListing.MinOrderQty.
+                Shopkeepers get the tier price when they order at least that many units.
+            </p>
+
+            @if (!string.IsNullOrEmpty(tierMessage))
+            {
+                <div class="alert @(tierError ? "alert-danger" : "alert-success") py-2">@tierMessage</div>
+            }
+
+            @if (tiers[TierListing.Id].Any())
+            {
+                <table class="table table-sm" style="max-width:480px">
+                    <thead><tr><th>Min units</th><th>Price per unit</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var t in tiers[TierListing.Id])
+                        {
+                            <tr>
+                                <td>@t.MinQty+</td>
+                                <td>Rs. @Fmt(t.DiscountedPrice)</td>
+                                <td class="text-end">
+                                    <button class="btn btn-outline-danger btn-sm" @onclick="() => DeleteTier(t)">Remove</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else
+            {
+                <p class="text-muted">No tiers yet.</p>
+            }
+
+            <form class="row g-2 mt-1" @onsubmit="AddTier">
+                <div class="col-auto">
+                    <input type="number" min="2" class="form-control" placeholder="Min units" @bind="tierQty" />
+                </div>
+                <div class="col-auto">
+                    <input type="number" step="0.01" min="0" class="form-control" placeholder="Price per unit" @bind="tierPrice" />
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">Add tier</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<input class="form-control mb-3" style="max-width:360px" placeholder="Search my listings..."
+       @bind="search" @bind:event="oninput" />
+
+@if (listings == null)
+{
+    <p>Loading...</p>
+}
+else if (listings.Count == 0)
+{
+    <p class="text-muted">You haven't listed any products yet. Click "+ Add listing".</p>
+}
+else if (!Filtered.Any())
+{
+    <p class="text-muted">No listings match your search.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr><th>Product</th><th>Price</th><th>Stock</th><th>Min qty</th><th>Bulk tiers</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Filtered)
+                {
+                    <tr class="@(l.IsActive ? "" : "text-muted")">
+                        <td>
+                            <div class="fw-semibold">@l.ProductName</div>
+                            <div class="small text-muted">@l.Brand | @l.UnitType @Pack(l)</div>
+                        </td>
+                        <td>Rs. @Fmt(l.Price)</td>
+                        <td><span class="badge @StockClass(l.Stock)">@l.Stock</span></td>
+                        <td>@l.MinOrderQty</td>
+                        <td>
+                            @foreach (var t in tiers[l.Id])
+                            {
+                                <div class="small">@t.MinQty+ units: Rs. @Fmt(t.DiscountedPrice)</div>
+                            }
+                            @if (!tiers[l.Id].Any())
+                            {
+                                <span class="text-muted small">None</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="badge @(l.IsActive ? "bg-success" : "bg-secondary")">
+                                @(l.IsActive ? "Active" : "Inactive")
+                            </span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-outline-primary btn-sm me-1" @onclick="() => StartEdit(l)">Edit</button>
+                            <button class="btn btn-outline-secondary btn-sm me-1" @onclick="() => OpenTiers(l)">Tiers</button>
+                            <button class="btn btn-outline-@(l.IsActive ? "danger" : "success") btn-sm"
+                                    @onclick="() => ToggleActive(l)">
+                                @(l.IsActive ? "Deactivate" : "Activate")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    public class ListingForm
+    {
+        public int Id { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Please choose a product")]
+        public int ProductId { get; set; }
+
+        public string ProductLabel { get; set; } = "";
+
+        [Range(0.01, 10000000, ErrorMessage = "Enter a price greater than 0")]
+        public decimal Price { get; set; }
+
+        [Range(0, 1000000, ErrorMessage = "Stock must be 0 or more")]
+        public int Stock { get; set; }
+
+        [Range(1, 100000, ErrorMessage = "Minimum order must be at least 1")]
+        public int MinOrderQty { get; set; } = 1;
+    }
+
+    [CascadingParameter] public Task<AuthenticationState>? AuthTask { get; set; }
+
+    private int distId;
+    private List<DistributorProduct>? listings;
+    private ILookup<int, BulkTier> tiers = Enumerable.Empty<BulkTier>().ToLookup(t => t.DistributorProductId);
+    private List<Product> unlisted = new();
+
+    private ListingForm form = new();
+    private bool showForm;
+    private bool busy;
+    private string? message;
+    private bool isError;
+    private string search = "";
+
+    private int tierForId;
+    private int? tierQty;
+    private decimal? tierPrice;
+    private string? tierMessage;
+    private bool tierError;
+
+    private DistributorProduct? TierListing => listings?.FirstOrDefault(l => l.Id == tierForId);
+
+    private IEnumerable<DistributorProduct> Filtered => listings!
+        .Where(l => string.IsNullOrWhiteSpace(search)
+                    || (l.ProductName ?? "").Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || (l.Brand ?? "").Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthTask!;
+        distId = int.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        listings = await DistSvc.GetListingsAsync(distId);
+        tiers = (await DistSvc.GetTiersAsync(distId)).ToLookup(t => t.DistributorProductId);
+        unlisted = await DistSvc.GetUnlistedProductsAsync(distId);
+    }
+
+    private static string Fmt(decimal v) => v.ToString("#,##0.##");
+
+    private static string Pack(DistributorProduct l) =>
+        string.IsNullOrEmpty(l.PackSize) ? "" : $"({l.PackSize})";
+
+    private static string StockClass(int stock) =>
+        stock == 0 ? "bg-danger" : stock <= 10 ? "bg-warning text-dark" : "bg-success";
+
+    // ---- listing form ----
+    private void StartAdd()
+    {
+        form = new ListingForm();
+        message = null;
+        showForm = true;
+    }
+
+    private void StartEdit(DistributorProduct l)
+    {
+        form = new ListingForm
+        {
+            Id = l.Id,
+            ProductId = l.ProductId,
+            ProductLabel = $"{l.Brand} - {l.ProductName} {Pack(l)}",
+            Price = l.Price,
+            Stock = l.Stock,
+            MinOrderQty = l.MinOrderQty
+        };
+        message = null;
+        showForm = true;
+    }
+
+    private void CancelForm() => showForm = false;
+
+    private async Task SaveListing()
+    {
+        busy = true;
+        var (ok, msg) = await DistSvc.SaveListingAsync(
+            distId, form.Id, form.ProductId, form.Price, form.Stock, form.MinOrderQty);
+        message = msg;
+        isError = !ok;
+        if (ok)
+        {
+            showForm = false;
+            await Load();
+        }
+        busy = false;
+    }
+
+    private async Task ToggleActive(DistributorProduct l)
+    {
+        await DistSvc.SetListingActiveAsync(distId, l.Id, !l.IsActive);
+        message = l.IsActive
+            ? $"{l.ProductName} deactivated. Shopkeepers can't see it now."
+            : $"{l.ProductName} is active again.";
+        isError = false;
+        await Load();
+    }
+
+    // ---- bulk tiers ----
+    private void OpenTiers(DistributorProduct l)
+    {
+        tierForId = l.Id;
+        tierQty = null;
+        tierPrice = null;
+        tierMessage = null;
+    }
+
+    private void CloseTiers() => tierForId = 0;
+
+    private async Task AddTier()
+    {
+        var (ok, msg) = await DistSvc.AddTierAsync(distId, tierForId, tierQty ?? 0, tierPrice ?? 0);
+        tierMessage = msg;
+        tierError = !ok;
+        if (ok)
+        {
+            tierQty = null;
+            tierPrice = null;
+            await Load();
+        }
+    }
+
+    private async Task DeleteTier(BulkTier t)
+    {
+        await DistSvc.DeleteTierAsync(distId, t.Id);
+        tierMessage = "Tier removed.";
+        tierError = false;
+        await Load();
+    }
+}

@@ -1,6 +1,55 @@
 ﻿@page "/distributor"
 @attribute [Authorize(Roles = "Distributor")]
+@inject DistributorService DistSvc
 
 <PageTitle>Distributor</PageTitle>
-<h3>Distributor Dashboard</h3>
-<p>Coming in Phase 4: manage your listings, bulk tiers and incoming orders.</p>
+<h3 class="mb-1">Distributor Dashboard</h3>
+<p class="text-muted mb-4">@businessName</p>
+
+@if (stats == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        @foreach (var (label, value, highlight) in Cards())
+        {
+            <div class="col-6 col-md-4 col-lg">
+                <div class="card text-center h-100 @(highlight ? "border-warning" : "")">
+                    <div class="card-body">
+                        <div class="fs-3 fw-bold">@value</div>
+                        <div class="small text-muted">@label</div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <a class="btn btn-primary me-2" href="/distributor/listings">My listings</a>
+    <a class="btn btn-outline-primary" href="/distributor/orders">Orders</a>
+}
+
+@code {
+    [CascadingParameter] public Task<AuthenticationState>? AuthTask { get; set; }
+
+    private DistributorStats? stats;
+    private string? businessName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthTask!;
+        var id = int.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        businessName = state.User.FindFirst("BusinessName")?.Value;
+        stats = await DistSvc.GetStatsAsync(id);
+    }
+
+    private IEnumerable<(string Label, string Value, bool Highlight)> Cards() => new[]
+    {
+        ("Active listings", stats!.ActiveListings.ToString(), false),
+        ("Low stock (10 or less)", stats.LowStock.ToString(), stats.LowStock > 0),
+        ("Pending orders", stats.PendingOrders.ToString(), stats.PendingOrders > 0),
+        ("To deliver", stats.ConfirmedOrders.ToString(), false),
+        ("Delivered sales", "Rs. " + stats.DeliveredSales.ToString("#,##0"), false)
+    };
+}
