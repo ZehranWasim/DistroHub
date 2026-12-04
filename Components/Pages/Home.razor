@@ -1,7 +1,19 @@
 ﻿@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>DistroHub</PageTitle>
 
-<h1>Hello, world!</h1>
-
-Welcome to your new app.
+<div class="text-center py-5">
+    <h1 class="display-5">DistroHub</h1>
+    <p class="lead">Compare distributor prices, buy in bulk, grow your shop's profit.</p>
+    <AuthorizeView>
+        <Authorized>
+            <a class="btn btn-primary" href="@RoleHelper.HomeFor(context.User.FindFirst(ClaimTypes.Role)?.Value)">
+                Go to my dashboard
+            </a>
+        </Authorized>
+        <NotAuthorized>
+            <a class="btn btn-primary me-2" href="/login">Login</a>
+            <a class="btn btn-outline-primary" href="/register">Register</a>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>

@@ -1,0 +1,89 @@
+﻿@page "/register"
+@inject AuthService AuthSvc
+
+<PageTitle>Register</PageTitle>
+
+<div class="mx-auto" style="max-width:520px">
+    <h3 class="mb-3">Create an account</h3>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert @(success ? "alert-success" : "alert-danger")">
+            @message
+            @if (success)
+            {
+                <a href="/login">Go to login</a>
+            }
+        </div>
+    }
+
+    <EditForm Model="model" OnValidSubmit="HandleRegister">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" />
+
+        <div class="mb-3">
+            <label class="form-label">I am a</label>
+            <InputSelect class="form-select" @bind-Value="model.Role">
+                <option value="">-- Select role --</option>
+                <option value="Shopkeeper">Shopkeeper</option>
+                <option value="Distributor">Distributor</option>
+            </InputSelect>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Full name</label>
+            <InputText class="form-control" @bind-Value="model.FullName" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">@(model.Role == "Distributor" ? "Company name" : "Shop name")</label>
+            <InputText class="form-control" @bind-Value="model.BusinessName" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Email</label>
+            <InputText class="form-control" @bind-Value="model.Email" />
+        </div>
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Phone</label>
+                <InputText class="form-control" placeholder="0300-1234567" @bind-Value="model.Phone" />
+            </div>
+            <div class="col-md-6 mb-3">
+                <label class="form-label">City</label>
+                <InputText class="form-control" @bind-Value="model.City" />
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Address (optional)</label>
+            <InputText class="form-control" @bind-Value="model.Address" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Password</label>
+            <PasswordInput @bind-Value="model.Password" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Confirm password</label>
+            <PasswordInput @bind-Value="model.ConfirmPassword" />
+        </div>
+        <button type="submit" class="btn btn-primary w-100" disabled="@busy">
+            @(busy ? "Creating account..." : "Register")
+        </button>
+    </EditForm>
+
+    <p class="mt-3">Already have an account? <a href="/login">Login</a></p>
+</div>
+
+@code {
+    private RegisterModel model = new();
+    private string? message;
+    private bool success;
+    private bool busy;
+
+    private async Task HandleRegister()
+    {
+        busy = true;
+        var (ok, msg) = await AuthSvc.RegisterAsync(model);
+        success = ok;
+        message = msg;
+        if (ok) model = new RegisterModel();   // clear the form
+        busy = false;
+    }
+}

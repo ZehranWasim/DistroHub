@@ -1,11 +1,18 @@
 using DistroHub.Data;
 using DistroHub.Components;
+using DistroHub.Services;
+using Microsoft.AspNetCore.Components.Authorization;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddScoped<DbHelper>();
+builder.Services.AddAuthorizationCore();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<CustomAuthStateProvider>();
+builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<CustomAuthStateProvider>());
+builder.Services.AddScoped<AuthService>();
 
 var app = builder.Build();
 
@@ -24,5 +31,16 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+// Dev only: give the Phase 1 seed users a real password
+try
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AuthService>().FixSeedPasswordsAsync();
+}
+catch (Exception ex)
+{
+    Console.WriteLine("Seed password fix failed: " + ex.Message);
+}
 
 app.Run();
