@@ -1,6 +1,47 @@
 ﻿@page "/admin"
 @attribute [Authorize(Roles = "Admin")]
+@inject AdminService AdminSvc
 
 <PageTitle>Admin</PageTitle>
-<h3>Admin Dashboard</h3>
-<p>Coming in Phase 4: approve distributors, manage categories and products.</p>
+<h3 class="mb-4">Admin Dashboard</h3>
+
+@if (stats == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        @foreach (var (label, value, highlight) in Cards())
+        {
+            <div class="col-6 col-md-4 col-lg-2">
+                <div class="card text-center h-100 @(highlight ? "border-warning" : "")">
+                    <div class="card-body">
+                        <div class="fs-2 fw-bold">@value</div>
+                        <div class="small text-muted">@label</div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <a class="btn btn-primary me-2" href="/admin/distributors">Manage distributors</a>
+    <a class="btn btn-outline-primary me-2" href="/admin/categories">Categories</a>
+    <a class="btn btn-outline-primary" href="/admin/products">Products</a>
+}
+
+@code {
+    private AdminStats? stats;
+
+    protected override async Task OnInitializedAsync() => stats = await AdminSvc.GetStatsAsync();
+
+    private IEnumerable<(string Label, int Value, bool Highlight)> Cards() => new[]
+    {
+        ("Pending approvals", stats!.PendingDistributors, stats.PendingDistributors > 0),
+        ("Active distributors", stats.ActiveDistributors, false),
+        ("Shopkeepers", stats.Shopkeepers, false),
+        ("Categories", stats.Categories, false),
+        ("Products", stats.Products, false),
+        ("Orders", stats.Orders, false)
+    };
+}

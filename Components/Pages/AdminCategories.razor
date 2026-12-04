@@ -1,0 +1,107 @@
+﻿@page "/admin/categories"
+@attribute [Authorize(Roles = "Admin")]
+@inject CatalogService Catalog
+@inject IJSRuntime JS
+
+<PageTitle>Categories</PageTitle>
+<h3 class="mb-3">Categories</h3>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+<form @onsubmit="Save" class="row g-2 mb-4">
+    <div class="col-auto flex-grow-1" style="max-width:360px">
+        <input class="form-control" placeholder="Category name" maxlength="80"
+               @bind="name" @bind:event="oninput" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">@(editId == 0 ? "Add" : "Save")</button>
+        @if (editId != 0)
+        {
+            <button type="button" class="btn btn-outline-secondary ms-2" @onclick="Cancel">Cancel</button>
+        }
+    </div>
+</form>
+
+@if (categories == null)
+{
+    <p>Loading...</p>
+}
+else if (categories.Count == 0)
+{
+    <p class="text-muted">No categories yet. Add one above.</p>
+}
+else
+{
+    <table class="table table-striped align-middle" style="max-width:600px">
+        <thead><tr><th>Name</th><th>Products</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var c in categories)
+            {
+                <tr>
+                    <td>@c.Name</td>
+                    <td>@c.ProductCount</td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-outline-primary btn-sm me-1" @onclick="() => Edit(c)">Edit</button>
+                        <button class="btn btn-outline-danger btn-sm" disabled="@(c.ProductCount > 0)"
+                                title="@(c.ProductCount > 0 ? "Has products" : "")"
+                                @onclick="() => Delete(c)">
+                            Delete
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<CategoryWithCount>? categories;
+    private int editId;
+    private string name = "";
+    private string? message;
+    private bool isError;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load() => categories = await Catalog.GetCategoriesWithCountAsync();
+
+    private async Task Save()
+    {
+        var (ok, msg) = await Catalog.SaveCategoryAsync(editId, name);
+        message = msg;
+        isError = !ok;
+        if (ok)
+        {
+            name = "";
+            editId = 0;
+            await Load();
+        }
+    }
+
+    private void Edit(CategoryWithCount c)
+    {
+        editId = c.Id;
+        name = c.Name;
+        message = null;
+    }
+
+    private void Cancel()
+    {
+        editId = 0;
+        name = "";
+        message = null;
+    }
+
+    private async Task Delete(CategoryWithCount c)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Delete category \"{c.Name}\"?")) return;
+
+        var (ok, msg) = await Catalog.DeleteCategoryAsync(c.Id);
+        message = msg;
+        isError = !ok;
+        await Load();
+    }
+}

@@ -1,0 +1,232 @@
+﻿@page "/admin/products"
+@attribute [Authorize(Roles = "Admin")]
+@using System.ComponentModel.DataAnnotations
+@inject CatalogService Catalog
+
+<PageTitle>Products</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">Master products</h3>
+    @if (!showForm)
+    {
+        <button class="btn btn-primary" @onclick="StartAdd">+ Add product</button>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (showForm)
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5>@(form.Id == 0 ? "Add product" : "Edit product")</h5>
+            <EditForm Model="form" OnValidSubmit="SaveProduct">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Product name</label>
+                        <InputText class="form-control" @bind-Value="form.Name" />
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Brand</label>
+                        <InputText class="form-control" @bind-Value="form.Brand" />
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Category</label>
+                        <InputSelect class="form-select" @bind-Value="form.CategoryId">
+                            <option value="0">-- Select --</option>
+                            @foreach (var c in categories)
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Sold by (unit)</label>
+                        <InputSelect class="form-select" @bind-Value="form.UnitType">
+                            @foreach (var u in unitTypes)
+                            {
+                                <option value="@u">@u</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Pack size (optional)</label>
+                        <InputText class="form-control" placeholder="e.g. 24 packs" @bind-Value="form.PackSize" />
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary me-2" disabled="@busy">Save</button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm">Cancel</button>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<div class="row g-2 mb-3">
+    <div class="col-md-5">
+        <input class="form-control" placeholder="Search by name or brand..."
+               @bind="search" @bind:event="oninput" />
+    </div>
+    <div class="col-md-3">
+        <select class="form-select" @bind="filterCategory">
+            <option value="0">All categories</option>
+            @foreach (var c in categories)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (products == null)
+{
+    <p>Loading...</p>
+}
+else if (!Filtered.Any())
+{
+    <p class="text-muted">No products found.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr><th>Name</th><th>Brand</th><th>Category</th><th>Unit</th><th>Pack</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Filtered)
+                {
+                    <tr>
+                        <td>@p.Name</td>
+                        <td>@p.Brand</td>
+                        <td>@p.CategoryName</td>
+                        <td>@p.UnitType</td>
+                        <td>@p.PackSize</td>
+                        <td>
+                            <span class="badge @(p.IsActive ? "bg-success" : "bg-secondary")">
+                                @(p.IsActive ? "Active" : "Inactive")
+                            </span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-outline-primary btn-sm me-1" @onclick="() => StartEdit(p)">Edit</button>
+                            <button class="btn btn-outline-@(p.IsActive ? "danger" : "success") btn-sm"
+                                    @onclick="() => ToggleActive(p)">
+                                @(p.IsActive ? "Deactivate" : "Activate")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    public class ProductForm
+    {
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = "Product name is required")]
+        [StringLength(120)]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Brand is required")]
+        [StringLength(80)]
+        public string Brand { get; set; } = "";
+
+        [Range(1, int.MaxValue, ErrorMessage = "Please choose a category")]
+        public int CategoryId { get; set; }
+
+        [Required]
+        public string UnitType { get; set; } = "Carton";
+
+        [StringLength(50)]
+        public string? PackSize { get; set; }
+    }
+
+    private static readonly string[] unitTypes = { "Carton", "Dozen", "Piece", "Box", "Bag" };
+
+    private List<Product>? products;
+    private List<Category> categories = new();
+    private ProductForm form = new();
+    private bool showForm;
+    private bool busy;
+    private string? message;
+    private bool isError;
+    private string search = "";
+    private int filterCategory;
+
+    private IEnumerable<Product> Filtered => products!
+        .Where(p => filterCategory == 0 || p.CategoryId == filterCategory)
+        .Where(p => string.IsNullOrWhiteSpace(search)
+                    || p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || p.Brand.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = await Catalog.GetCategoriesAsync();
+        await Load();
+    }
+
+    private async Task Load() => products = await Catalog.GetProductsAsync();
+
+    private void StartAdd()
+    {
+        form = new ProductForm();
+        message = null;
+        showForm = true;
+    }
+
+    private void StartEdit(Product p)
+    {
+        form = new ProductForm
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Brand = p.Brand,
+            CategoryId = p.CategoryId,
+            UnitType = p.UnitType,
+            PackSize = p.PackSize
+        };
+        message = null;
+        showForm = true;
+    }
+
+    private void CancelForm() => showForm = false;
+
+    private async Task SaveProduct()
+    {
+        busy = true;
+        var product = new Product
+        {
+            Id = form.Id,
+            Name = form.Name,
+            Brand = form.Brand,
+            CategoryId = form.CategoryId,
+            UnitType = form.UnitType,
+            PackSize = form.PackSize
+        };
+
+        var (ok, msg) = await Catalog.SaveProductAsync(product);
+        message = msg;
+        isError = !ok;
+        if (ok)
+        {
+            showForm = false;
+            await Load();
+        }
+        busy = false;
+    }
+
+    private async Task ToggleActive(Product p)
+    {
+        await Catalog.SetProductActiveAsync(p.Id, !p.IsActive);
+        message = $"{p.Name} {(p.IsActive ? "deactivated" : "activated")}.";
+        isError = false;
+        await Load();
+    }
+}

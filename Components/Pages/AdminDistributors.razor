@@ -1,0 +1,110 @@
+﻿@page "/admin/distributors"
+@attribute [Authorize(Roles = "Admin")]
+@inject AdminService AdminSvc
+@inject IJSRuntime JS
+
+<PageTitle>Distributors</PageTitle>
+<h3 class="mb-3">Distributors</h3>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-info">@message</div>
+}
+
+@if (distributors == null)
+{
+    <p>Loading...</p>
+}
+else if (distributors.Count == 0)
+{
+    <p class="text-muted">No distributors have registered yet.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Company</th>
+                    <th>Owner</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>City</th>
+                    <th>Registered</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in distributors)
+                {
+                    <tr>
+                        <td>@d.BusinessName</td>
+                        <td>@d.FullName</td>
+                        <td>@d.Email</td>
+                        <td>@d.Phone</td>
+                        <td>@d.City</td>
+                        <td>@d.CreatedAt.ToString("dd MMM yyyy")</td>
+                        <td><span class="badge @StatusClass(d)">@StatusText(d)</span></td>
+                        <td class="text-end text-nowrap">
+                            @if (d.IsActive && !d.IsApproved)
+                            {
+                                <button class="btn btn-success btn-sm me-1" @onclick="() => Approve(d)">Approve</button>
+                                <button class="btn btn-outline-danger btn-sm" @onclick="() => Deactivate(d, true)">Reject</button>
+                            }
+                            else if (d.IsActive)
+                            {
+                                <button class="btn btn-outline-danger btn-sm" @onclick="() => Deactivate(d, false)">Deactivate</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-outline-success btn-sm" @onclick="() => Reactivate(d)">Reactivate</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<User>? distributors;
+    private string? message;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load() => distributors = await AdminSvc.GetDistributorsAsync();
+
+    private static string StatusText(User u) =>
+        !u.IsActive ? (u.IsApproved ? "Deactivated" : "Rejected")
+                    : (u.IsApproved ? "Active" : "Pending");
+
+    private static string StatusClass(User u) =>
+        !u.IsActive ? "bg-secondary"
+                    : (u.IsApproved ? "bg-success" : "bg-warning text-dark");
+
+    private async Task Approve(User d)
+    {
+        await AdminSvc.ApproveDistributorAsync(d.Id);
+        message = $"{d.BusinessName} approved. They can log in now.";
+        await Load();
+    }
+
+    private async Task Deactivate(User d, bool isReject)
+    {
+        var verb = isReject ? "Reject" : "Deactivate";
+        if (!await JS.InvokeAsync<bool>("confirm", $"{verb} {d.BusinessName}?")) return;
+
+        await AdminSvc.SetDistributorActiveAsync(d.Id, false);
+        message = $"{d.BusinessName} {(isReject ? "rejected" : "deactivated")}. Their listings are hidden from comparisons.";
+        await Load();
+    }
+
+    private async Task Reactivate(User d)
+    {
+        await AdminSvc.SetDistributorActiveAsync(d.Id, true);
+        message = $"{d.BusinessName} reactivated.";
+        await Load();
+    }
+}
