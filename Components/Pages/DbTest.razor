@@ -1,0 +1,55 @@
+﻿@page "/dbtest"
+@using DistroHub.Data
+@inject DbHelper Db
+
+<PageTitle>DB Test</PageTitle>
+
+<h3>Database connection test</h3>
+
+@if (error != null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+else if (!loaded)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="alert alert-success">
+        Connected! Users: @userCount | Products: @productCount
+    </div>
+
+    <h5>Approved distributors</h5>
+    <ul>
+        @foreach (var name in distributors)
+        {
+            <li>@name</li>
+        }
+    </ul>
+}
+
+@code {
+    private string? error;
+    private bool loaded;
+    private int userCount;
+    private int productCount;
+    private List<string> distributors = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            userCount = await Db.ScalarAsync<int>("SELECT COUNT(*) FROM Users");
+            productCount = await Db.ScalarAsync<int>("SELECT COUNT(*) FROM Products");
+            distributors = await Db.QueryAsync(
+                "SELECT BusinessName FROM Users WHERE Role = 'Distributor' AND IsApproved = 1",
+                r => r.Get<string>("BusinessName"));
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        loaded = true;
+    }
+}
