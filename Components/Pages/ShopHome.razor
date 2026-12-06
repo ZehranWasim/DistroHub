@@ -1,51 +1,112 @@
 ﻿@page "/shop"
 @layout ShopLayout
 @inject CartService Cart
+@inject OrderService Orders
 
-<PageTitle>Shop</PageTitle>
+<PageTitle>Shop dashboard</PageTitle>
 
-<h3 class="mb-1">Welcome back</h3>
-<p class="text-muted mb-4">@businessName</p>
+<section class="page-heading dashboard-heading">
+    <div>
+        <span class="eyebrow">Shopkeeper workspace</span>
+        <h1>Welcome back@(string.IsNullOrWhiteSpace(businessName) ? string.Empty : $", {businessName}")</h1>
+        <p>Here’s the latest activity for your shop.</p>
+    </div>
+    <a class="btn btn-primary" href="/shop/browse">Explore products <span aria-hidden="true">&rarr;</span></a>
+</section>
 
-<div class="row g-3">
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <h5>Browse products</h5>
-                <p class="text-muted">Search the catalog and compare distributor prices.</p>
-                <a class="btn btn-primary" href="/shop/browse">Start browsing</a>
-            </div>
+@if (orders == null)
+{
+    <div class="loading-panel" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Loading your shop activity…</div>
+}
+else
+{
+    <section class="row g-3 mb-4" aria-label="Shop summary">
+        <div class="col-sm-6 col-xl-4">
+            <article class="summary-card">
+                <span class="summary-label">Orders placed</span>
+                <strong>@orders.Count</strong>
+                <span class="summary-note">All-time orders</span>
+            </article>
         </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <h5>My cart</h5>
-                <p class="text-muted">@Cart.Count product(s) in your cart.</p>
-                <a class="btn btn-outline-primary" href="/shop/cart">View cart</a>
-            </div>
+        <div class="col-sm-6 col-xl-4">
+            <article class="summary-card summary-card-accent">
+                <span class="summary-label">Awaiting confirmation</span>
+                <strong>@orders.Count(o => o.Status == "Pending")</strong>
+                <span class="summary-note">Pending with distributors</span>
+            </article>
         </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <h5>My orders</h5>
-                <p class="text-muted">Track your orders and order again.</p>
-                <a class="btn btn-outline-primary" href="/shop/orders">My orders</a>
-            </div>
+        <div class="col-sm-6 col-xl-4">
+            <article class="summary-card">
+                <span class="summary-label">Cart items</span>
+                <strong>@Cart.Count</strong>
+                <span class="summary-note">Ready for checkout</span>
+            </article>
         </div>
-    </div>
-</div>
+    </section>
+
+    <section class="dashboard-panel">
+        <div class="panel-heading">
+            <div><span class="eyebrow">Recent activity</span><h2>Your latest orders</h2></div>
+            <a class="text-link" href="/shop/orders">View all orders <span aria-hidden="true">&rarr;</span></a>
+        </div>
+        @if (orders.Count == 0)
+        {
+            <div class="empty-state">
+                <span class="empty-state-icon" aria-hidden="true">↗</span>
+                <h3>Your next order starts here</h3>
+                <p>Browse the catalog to compare distributor pricing and availability.</p>
+                <a class="btn btn-primary" href="/shop/browse">Browse products</a>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead><tr><th>Order</th><th>Distributor</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var order in orders.Take(5))
+                        {
+                            <tr>
+                                <td><a class="fw-semibold" href="/shop/orders">#@order.Id</a></td>
+                                <td>@order.DistributorName</td>
+                                <td>@order.OrderDate.ToString("dd MMM yyyy")</td>
+                                <td>@order.ItemCount</td>
+                                <td>Rs. @order.TotalAmount.ToString("#,##0.##")</td>
+                                <td><span class="badge @StatusClass(order.Status)">@order.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <section class="quick-actions mt-4">
+        <a href="/shop/cart"><span><strong>Review your cart</strong><small>@Cart.Count item(s) in progress</small></span><span aria-hidden="true">&rarr;</span></a>
+        <a href="/shop/orders"><span><strong>Track an order</strong><small>See status and order details</small></span><span aria-hidden="true">&rarr;</span></a>
+    </section>
+}
 
 @code {
     [CascadingParameter] public Task<AuthenticationState>? AuthTask { get; set; }
 
     private string? businessName;
+    private List<ShopOrderSummary>? orders;
 
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthTask!;
         businessName = state.User.FindFirst("BusinessName")?.Value;
+        var shopId = int.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         await Cart.EnsureLoadedAsync();
+        orders = await Orders.GetMyOrdersAsync(shopId, null);
     }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Pending" => "status-pending",
+        "Confirmed" => "status-confirmed",
+        "Delivered" => "status-delivered",
+        _ => "status-cancelled"
+    };
 }

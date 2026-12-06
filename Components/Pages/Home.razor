@@ -1,19 +1,42 @@
 ﻿@page "/"
 
-<PageTitle>DistroHub</PageTitle>
+<PageTitle>DistroHub | Wholesale, made simpler</PageTitle>
 
-<div class="text-center py-5">
-    <h1 class="display-5">DistroHub</h1>
-    <p class="lead">Compare distributor prices, buy in bulk, grow your shop's profit.</p>
-    <AuthorizeView>
-        <Authorized>
-            <a class="btn btn-primary" href="@RoleHelper.HomeFor(context.User.FindFirst(ClaimTypes.Role)?.Value)">
-                Go to my dashboard
-            </a>
-        </Authorized>
-        <NotAuthorized>
-            <a class="btn btn-primary me-2" href="/login">Login</a>
-            <a class="btn btn-outline-primary" href="/register">Register</a>
-        </NotAuthorized>
-    </AuthorizeView>
-</div>
+<section class="welcome-hero">
+    <div class="welcome-copy">
+        <span class="eyebrow">A better way to stock your business</span>
+        <h1>Wholesale made<br /><span>clearer and simpler.</span></h1>
+        <p>Discover trusted distributors, compare live prices, and keep every order moving in one place.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <AuthorizeView>
+                <Authorized>
+                    <a class="btn btn-primary btn-lg" href="@RoleHelper.HomeFor(context.User.FindFirst(ClaimTypes.Role)?.Value)">
+                        Go to my dashboard <span aria-hidden="true">&rarr;</span>
+                    </a>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn btn-primary btn-lg" href="/register">Get started <span aria-hidden="true">&rarr;</span></a>
+                    <a class="btn btn-outline-secondary btn-lg" href="/login">Sign in</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+        <div class="hero-proof"><span aria-hidden="true">●</span> Built for shopkeepers and distributors</div>
+    </div>
+    <div class="welcome-art" aria-hidden="true">
+        <div class="art-orbit orbit-one"></div>
+        <div class="art-orbit orbit-two"></div>
+        <div class="art-card">
+            <span class="art-card-label">Your supply, in sync</span>
+            <div class="art-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="art-card-footer"><span>Orders</span><strong>On track</strong></div>
+        </div>
+        <div class="art-dot dot-one"></div>
+        <div class="art-dot dot-two"></div>
+    </div>
+</section>
+
+<section class="welcome-features" aria-label="Marketplace features">
+    <article><span class="feature-number">01</span><div><h2>Compare confidently</h2><p>See distributor prices, bulk tiers, and available stock before you order.</p></div></article>
+    <article><span class="feature-number">02</span><div><h2>Keep trade moving</h2><p>Manage your listings or follow orders through their real status updates.</p></div></article>
+    <article><span class="feature-number">03</span><div><h2>Stay in control</h2><p>One account gives you clear access to the tools for your role.</p></div></article>
+</section>

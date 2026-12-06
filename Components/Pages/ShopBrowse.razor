@@ -4,15 +4,25 @@
 @inject CatalogService Catalog
 
 <PageTitle>Browse products</PageTitle>
-<h3 class="mb-3">Browse products</h3>
 
-<div class="row g-2 mb-4">
-    <div class="col-md-6">
-        <input class="form-control" placeholder="Search by product or brand..."
+<section class="page-heading browse-heading">
+    <div>
+        <span class="eyebrow">The product catalog</span>
+        <h1>Find your next best buy.</h1>
+        <p>Search products, check live distributor availability, and compare prices before adding to your cart.</p>
+    </div>
+</section>
+
+<div class="catalog-filters" role="search">
+    <div class="filter-search">
+        <label class="visually-hidden" for="product-search">Search products</label>
+        <span aria-hidden="true" class="search-mark">⌕</span>
+        <input id="product-search" class="form-control" placeholder="Search by product or brand..."
                @bind="search" @bind:event="oninput" @bind:after="OnFilterChanged" />
     </div>
-    <div class="col-md-4">
-        <select class="form-select" @bind="categoryId" @bind:after="OnFilterChanged">
+    <div class="filter-category">
+        <label class="visually-hidden" for="category-filter">Filter by category</label>
+        <select id="category-filter" class="form-select" @bind="categoryId" @bind:after="OnFilterChanged">
             <option value="0">All categories</option>
             @foreach (var c in categories)
             {
@@ -24,52 +34,58 @@
 
 @if (items == null)
 {
-    <div class="text-center p-5"><div class="spinner-border text-primary"></div></div>
+    <div class="loading-panel" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Loading products…</div>
 }
 else if (items.Count == 0)
 {
-    <div class="alert alert-light border">No products match your search.</div>
+    <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true">⌕</span>
+        <h2>No matching products</h2>
+        <p>Try a different product name or choose another category.</p>
+    </div>
 }
 else
 {
+    <div class="catalog-result-line"><span>@total product(s)</span><span>Page @(page) of @TotalPages</span></div>
     <div class="row g-3">
         @foreach (var p in items)
         {
             <div class="col-sm-6 col-lg-4 col-xl-3">
-                <div class="card h-100 shadow-sm">
+                <article class="card product-card h-100">
                     <div class="card-body d-flex flex-column">
-                        <span class="badge bg-light text-dark border align-self-start mb-2">@p.CategoryName</span>
-                        <h6 class="card-title mb-0">@p.Name</h6>
-                        <div class="text-muted small mb-3">@p.Brand | @p.UnitType @Pack(p)</div>
+                        <div class="product-card-top">
+                            <span class="badge category-badge">@p.CategoryName</span>
+                            <span class="product-unit">@p.UnitType @Pack(p)</span>
+                        </div>
+                        <h2 class="product-title">@p.Name</h2>
+                        <div class="product-brand">@p.Brand</div>
 
-                        <div class="mt-auto">
+                        <div class="product-card-bottom mt-auto">
                             @if (p.DistributorCount > 0)
                             {
-                                <div class="small text-muted">From</div>
-                                <div class="fs-5 fw-bold">Rs. @Fmt(p.LowestPrice)</div>
-                                <div class="small text-muted mb-2">
-                                    @p.DistributorCount @(p.DistributorCount == 1 ? "distributor" : "distributors")
-                                </div>
-                                <a class="btn btn-primary w-100" href="/shop/compare/@p.Id">Compare prices</a>
+                                <div class="product-price-label">Starting at</div>
+                                <div class="product-price">Rs. @Fmt(p.LowestPrice)</div>
+                                <div class="product-availability">Available from @p.DistributorCount @(p.DistributorCount == 1 ? "distributor" : "distributors")</div>
+                                <a class="btn btn-primary w-100" href="/shop/compare/@p.Id">Compare prices <span aria-hidden="true">&rarr;</span></a>
                             }
                             else
                             {
-                                <div class="small text-muted mb-2">No distributor is selling this yet</div>
+                                <div class="product-availability unavailable">No distributor is selling this yet</div>
                                 <button class="btn btn-outline-secondary w-100" disabled>Not available</button>
                             }
                         </div>
                     </div>
-                </div>
+                </article>
             </div>
         }
     </div>
 
-    <nav class="mt-4 d-flex justify-content-between align-items-center">
-        <div class="text-muted small">@total product(s) | @($"Page {page} of {TotalPages}")</div>
+    <nav class="catalog-pagination" aria-label="Product pages">
+        <span class="text-muted small">Page @(page) of @TotalPages</span>
         <div>
-            <button class="btn btn-outline-secondary btn-sm me-1" disabled="@(page <= 1)"
+            <button class="btn btn-outline-secondary btn-sm me-1" disabled="@(page <= 1)" aria-label="Previous page"
                     @onclick="() => GoTo(page - 1)">Previous</button>
-            <button class="btn btn-outline-secondary btn-sm" disabled="@(page >= TotalPages)"
+            <button class="btn btn-outline-secondary btn-sm" disabled="@(page >= TotalPages)" aria-label="Next page"
                     @onclick="() => GoTo(page + 1)">Next</button>
         </div>
     </nav>

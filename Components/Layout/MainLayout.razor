@@ -4,50 +4,62 @@
 @inject CartService Cart
 @inject NavigationManager Nav
 
-<nav class="navbar navbar-expand navbar-dark bg-dark px-3">
-    <a class="navbar-brand" href="/">DistroHub</a>
-    <ul class="navbar-nav me-auto">
-        <AuthorizeView Roles="Admin">
-            <li class="nav-item"><a class="nav-link" href="/admin">Dashboard</a></li>
-            <li class="nav-item"><a class="nav-link" href="/admin/distributors">Distributors</a></li>
-            <li class="nav-item"><a class="nav-link" href="/admin/categories">Categories</a></li>
-            <li class="nav-item"><a class="nav-link" href="/admin/products">Products</a></li>
-        </AuthorizeView>
-        <AuthorizeView Roles="Distributor">
-            <li class="nav-item"><a class="nav-link" href="/distributor">Dashboard</a></li>
-            <li class="nav-item"><a class="nav-link" href="/distributor/listings">My Listings</a></li>
-            <li class="nav-item"><a class="nav-link" href="/distributor/orders">Orders</a></li>
-        </AuthorizeView>
-        <AuthorizeView Roles="Shopkeeper">
-            <li class="nav-item"><a class="nav-link" href="/shop">Dashboard</a></li>
-            <li class="nav-item"><a class="nav-link" href="/shop/browse">Browse</a></li>
-            <li class="nav-item"><a class="nav-link" href="/shop/orders">My Orders</a></li>
-            <li class="nav-item">
-                <a class="nav-link" href="/shop/cart">
-                    Cart
-                    @if (Cart.Count > 0)
-                    {
-                        <span class="badge rounded-pill bg-warning text-dark ms-1">@Cart.Count</span>
-                    }
-                </a>
-            </li>
-        </AuthorizeView>
-    </ul>
-    <AuthorizeView>
-        <Authorized>
-            <span class="navbar-text me-3">
-                @context.User.Identity?.Name (@context.User.FindFirst(ClaimTypes.Role)?.Value)
-            </span>
-            <a class="btn btn-outline-light btn-sm" href="#" @onclick="Logout" @onclick:preventDefault>Logout</a>
-        </Authorized>
-        <NotAuthorized>
-            <a class="btn btn-outline-light btn-sm me-2" href="/login">Login</a>
-            <a class="btn btn-light btn-sm" href="/register">Register</a>
-        </NotAuthorized>
-    </AuthorizeView>
-</nav>
+<header class="site-header">
+    <div class="site-nav container">
+        <a class="brand-mark" href="/" aria-label="DistroHub home">
+            <span class="brand-symbol" aria-hidden="true">D</span>
+            <span class="brand-copy">DistroHub<small>Wholesale marketplace</small></span>
+        </a>
 
-<main class="container py-4">
+        <nav class="primary-nav" aria-label="Main navigation">
+            <ul class="navbar-nav">
+                <AuthorizeView Roles="Admin">
+                    <li class="nav-item"><NavLink class="nav-link" href="/admin" Match="NavLinkMatch.All">Dashboard</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/admin/distributors">Distributors</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/admin/categories">Categories</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/admin/products">Products</NavLink></li>
+                </AuthorizeView>
+                <AuthorizeView Roles="Distributor">
+                    <li class="nav-item"><NavLink class="nav-link" href="/distributor" Match="NavLinkMatch.All">Dashboard</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/distributor/listings">My listings</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/distributor/orders">Orders</NavLink></li>
+                </AuthorizeView>
+                <AuthorizeView Roles="Shopkeeper">
+                    <li class="nav-item"><NavLink class="nav-link" href="/shop" Match="NavLinkMatch.All">Dashboard</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/shop/browse">Browse products</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="/shop/orders">My orders</NavLink></li>
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="/shop/cart">
+                            Cart
+                            @if (Cart.Count > 0)
+                            {
+                                <span class="badge rounded-pill cart-count ms-1">@Cart.Count</span>
+                            }
+                        </NavLink>
+                    </li>
+                </AuthorizeView>
+            </ul>
+        </nav>
+
+        <div class="account-actions">
+            <AuthorizeView>
+                <Authorized>
+                    <div class="account-name">
+                        <span>@context.User.Identity?.Name</span>
+                        <small>@context.User.FindFirst(ClaimTypes.Role)?.Value</small>
+                    </div>
+                    <button class="btn btn-quiet btn-sm" @onclick="Logout">Sign out</button>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn btn-quiet btn-sm" href="/login">Sign in</a>
+                    <a class="btn btn-primary btn-sm" href="/register">Create account</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</header>
+
+<main class="app-main container">
     @Body
 </main>
 
