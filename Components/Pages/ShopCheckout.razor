@@ -1,0 +1,193 @@
+﻿@page "/shop/checkout"
+@layout ShopLayout
+@inject ShopService Shop
+@inject OrderService Orders
+@inject CartService Cart
+
+<PageTitle>Checkout</PageTitle>
+<h3 class="mb-3">Checkout</h3>
+
+@if (result != null)
+{
+    @if (result.OrderIds.Count > 0)
+    {
+        <div class="alert alert-success">
+            <h5 class="alert-heading">Your order has been placed!</h5>
+            <p class="mb-1">Order number(s): @(string.Join(", ", result.OrderIds.Select(id => "#" + id)))</p>
+            <p class="mb-0">Each distributor will confirm and deliver their own order. Track them in My orders.</p>
+        </div>
+    }
+    @if (result.Errors.Count > 0)
+    {
+        <div class="alert alert-danger">
+            <strong>Some items could not be ordered:</strong>
+            <ul class="mb-1">
+                @foreach (var e in result.Errors)
+                {
+                    <li>@e</li>
+                }
+            </ul>
+            <div>Those items are still in your cart.</div>
+        </div>
+    }
+
+    <a class="btn btn-primary me-2" href="/shop/orders">My orders</a>
+    @if (result.Errors.Count > 0)
+    {
+        <button class="btn btn-outline-primary me-2" @onclick="Reload">Review my cart</button>
+    }
+    <a class="btn btn-outline-secondary" href="/shop/browse">Keep shopping</a>
+}
+else if (lines == null)
+{
+    <div class="text-center p-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (lines.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <p class="text-muted mb-3">Your cart is empty.</p>
+            <a class="btn btn-primary" href="/shop/browse">Browse products</a>
+        </div>
+    </div>
+}
+else
+{
+    var problems = lines.Count(l => CartRules.Issue(l, QtyOf(l.ListingId)) != null);
+    var distributorCount = lines.Select(l => l.DistributorId).Distinct().Count();
+    var total = lines.Sum(LineTotal);
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            @foreach (var group in lines.GroupBy(l => l.DistributorId))
+            {
+                <div class="card mb-3">
+                    <div class="card-header d-flex justify-content-between">
+                        <strong>Order from @group.First().DistributorName</strong>
+                        <span class="text-muted small">Subtotal: Rs. @Fmt(group.Sum(LineTotal))</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr><th>Product</th><th>Qty</th><th>Unit price</th><th class="text-end">Total</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var l in group)
+                                {
+                                    var q = QtyOf(l.ListingId);
+                                    var issue = CartRules.Issue(l, q);
+                                    var unit = l.UnitPriceFor(q);
+                                    <tr class="@(issue != null ? "table-warning" : "")">
+                                        <td>
+                                            @l.ProductName <span class="text-muted small">@Pack(l)</span>
+                                            @if (issue != null)
+                                            {
+                                                <div class="small text-danger">@issue</div>
+                                            }
+                                        </td>
+                                        <td>@q</td>
+                                        <td>
+                                            Rs. @Fmt(unit)
+                                            @if (unit < l.Price)
+                                            {
+                                                <span class="badge bg-success ms-1">bulk</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">Rs. @Fmt(unit * q)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-body">
+                    <h5>Summary</h5>
+                    <div class="d-flex justify-content-between"><span>Orders to place</span><span>@distributorCount</span></div>
+                    <div class="d-flex justify-content-between"><span>Products</span><span>@lines.Count</span></div>
+                    <hr />
+                    <div class="d-flex justify-content-between fs-5 fw-bold"><span>Total</span><span>Rs. @Fmt(total)</span></div>
+
+                    <label class="form-label mt-3 small">Note for the distributor (optional)</label>
+                    <textarea class="form-control" rows="2" maxlength="250"
+                              @bind="notes" @bind:event="oninput"></textarea>
+
+                    @if (problems > 0)
+                    {
+                        <div class="alert alert-warning small mt-3 mb-0">
+                            Some items have problems. <a href="/shop/cart">Fix them in your cart</a> first.
+                        </div>
+                    }
+
+                    <button class="btn btn-primary w-100 mt-3" disabled="@(busy || problems > 0)" @onclick="Place">
+                        @(busy ? "Placing order..." : "Place order")
+                    </button>
+                    <a class="btn btn-link w-100" href="/shop/cart">Back to cart</a>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter] public Task<AuthenticationState>? AuthTask { get; set; }
+
+    private int shopId;
+    private List<CartLineView>? lines;
+    private CheckoutResult? result;
+    private string notes = "";
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthTask!;
+        shopId = int.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await Cart.EnsureLoadedAsync();
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        result = null;
+        var items = Cart.Items.ToList();
+        lines = await Shop.GetCartLinesAsync(items);
+
+        // drop anything that no longer exists in the database
+        var found = lines.Select(l => l.ListingId).ToHashSet();
+        foreach (var stale in items.Where(i => !found.Contains(i.ListingId)).ToList())
+            await Cart.RemoveAsync(stale.ListingId);
+    }
+
+    private int QtyOf(int listingId) => Cart.Items.FirstOrDefault(i => i.ListingId == listingId)?.Qty ?? 0;
+
+    private decimal LineTotal(CartLineView l)
+    {
+        var q = QtyOf(l.ListingId);
+        return CartRules.Issue(l, q) == null ? l.UnitPriceFor(q) * q : 0;
+    }
+
+    private async Task Place()
+    {
+        if (busy) return;   // blocks double clicks
+        busy = true;
+        try
+        {
+            result = await Orders.PlaceOrdersAsync(shopId, Cart.Items.ToList(), notes);
+            foreach (var id in result.PlacedListingIds)
+                await Cart.RemoveAsync(id);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string Fmt(decimal v) => v.ToString("#,##0.##");
+
+    private static string Pack(CartLineView l) =>
+        string.IsNullOrEmpty(l.PackSize) ? "" : $"({l.PackSize})";
+}

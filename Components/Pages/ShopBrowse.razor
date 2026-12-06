@@ -65,7 +65,7 @@ else
     </div>
 
     <nav class="mt-4 d-flex justify-content-between align-items-center">
-        <div class="text-muted small">@total product(s) | Page @page of @TotalPages</div>
+        <div class="text-muted small">@total product(s) | @($"Page {page} of {TotalPages}")</div>
         <div>
             <button class="btn btn-outline-secondary btn-sm me-1" disabled="@(page <= 1)"
                     @onclick="() => GoTo(page - 1)">Previous</button>

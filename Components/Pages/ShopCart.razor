@@ -118,9 +118,8 @@ else
             </div>
             <div>
                 <button class="btn btn-outline-danger me-2" @onclick="ClearCart">Clear cart</button>
-                <button class="btn btn-primary" disabled title="Checkout is added in the next phase">
-                    Checkout (next phase)
-                </button>
+                <a class="btn btn-primary @(lines.Any(l => Issue(l, QtyOf(l.ListingId)) != null) ? "disabled" : "")"
+                   href="/shop/checkout">Checkout</a>
             </div>
         </div>
     </div>

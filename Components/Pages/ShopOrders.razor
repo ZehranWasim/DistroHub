@@ -1,0 +1,173 @@
+﻿@page "/shop/orders"
+@layout ShopLayout
+@inject OrderService Orders
+@inject CartService Cart
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>My orders</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">My orders</h3>
+    <select class="form-select" style="max-width:200px" @bind="statusFilter" @bind:after="Load">
+        <option value="">All orders</option>
+        <option value="Pending">Pending</option>
+        <option value="Confirmed">Confirmed</option>
+        <option value="Delivered">Delivered</option>
+        <option value="Cancelled">Cancelled</option>
+    </select>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert @(isError ? "alert-danger" : "alert-success")">@message</div>
+}
+
+@if (orders == null)
+{
+    <div class="text-center p-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (orders.Count == 0)
+{
+    <div class="card">
+        <div class="card-body text-center py-5">
+            <p class="text-muted mb-3">No orders yet.</p>
+            <a class="btn btn-primary" href="/shop/browse">Browse products</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr><th>#</th><th>Date</th><th>Distributor</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in orders)
+                {
+                    <tr>
+                        <td>@o.Id</td>
+                        <td>@o.OrderDate.ToString("dd MMM yyyy, hh:mm tt")</td>
+                        <td>
+                            <div class="fw-semibold">@o.DistributorName</div>
+                            <div class="small text-muted">@o.Phone | @o.City</div>
+                        </td>
+                        <td>@o.ItemCount</td>
+                        <td>Rs. @o.TotalAmount.ToString("#,##0.##")</td>
+                        <td>
+                            <span class="badge @StatusClass(o.Status)">@o.Status</span>
+                            <div class="small text-muted">@StatusHint(o.Status)</div>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-outline-secondary btn-sm me-1" @onclick="() => ToggleItems(o)">
+                                @(openId == o.Id ? "Hide" : "View")
+                            </button>
+                            @if (o.Status == "Pending")
+                            {
+                                <button class="btn btn-outline-danger btn-sm me-1" @onclick="() => Cancel(o)">Cancel</button>
+                            }
+                            <button class="btn btn-outline-primary btn-sm" @onclick="() => Reorder(o)">Order again</button>
+                        </td>
+                    </tr>
+                    @if (openId == o.Id)
+                    {
+                        <tr class="table-light">
+                            <td colspan="7">
+                                <table class="table table-sm mb-2" style="max-width:640px">
+                                    <thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var i in items)
+                                        {
+                                            <tr>
+                                                <td>@i.ProductName</td>
+                                                <td>@i.Qty</td>
+                                                <td>Rs. @i.UnitPriceAtOrder.ToString("#,##0.##")</td>
+                                                <td>Rs. @i.LineTotal.ToString("#,##0.##")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                @if (!string.IsNullOrEmpty(o.Notes))
+                                {
+                                    <div class="small"><strong>Your note:</strong> @o.Notes</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [CascadingParameter] public Task<AuthenticationState>? AuthTask { get; set; }
+
+    private int shopId;
+    private List<ShopOrderSummary>? orders;
+    private List<OrderItem> items = new();
+    private string statusFilter = "";
+    private int openId;
+    private string? message;
+    private bool isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthTask!;
+        shopId = int.Parse(state.User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        openId = 0;
+        orders = await Orders.GetMyOrdersAsync(shopId, string.IsNullOrEmpty(statusFilter) ? null : statusFilter);
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Pending" => "bg-warning text-dark",
+        "Confirmed" => "bg-info text-dark",
+        "Delivered" => "bg-success",
+        _ => "bg-secondary"
+    };
+
+    private static string StatusHint(string status) => status switch
+    {
+        "Pending" => "Waiting for the distributor",
+        "Confirmed" => "Confirmed by the distributor",
+        "Delivered" => "Delivered",
+        _ => "Cancelled"
+    };
+
+    private async Task ToggleItems(ShopOrderSummary o)
+    {
+        if (openId == o.Id)
+        {
+            openId = 0;
+            return;
+        }
+        items = await Orders.GetOrderItemsAsync(shopId, o.Id);
+        openId = o.Id;
+    }
+
+    private async Task Cancel(ShopOrderSummary o)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"Cancel order #{o.Id}?")) return;
+
+        var (ok, msg) = await Orders.CancelOrderAsync(shopId, o.Id);
+        message = msg;
+        isError = !ok;
+        await Load();
+    }
+
+    // copies the order's items into the cart; the cart page flags anything that changed
+    private async Task Reorder(ShopOrderSummary o)
+    {
+        var its = await Orders.GetOrderItemsAsync(shopId, o.Id);
+        foreach (var i in its)
+            await Cart.AddAsync(i.DistributorProductId, i.Qty);
+        Nav.NavigateTo("/shop/cart");
+    }
+}

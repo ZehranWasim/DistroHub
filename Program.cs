@@ -18,6 +18,7 @@ builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<DistributorService>();
 builder.Services.AddScoped<ShopService>();
 builder.Services.AddScoped<CartService>();
+builder.Services.AddScoped<OrderService>();
 
 
 var app = builder.Build();
