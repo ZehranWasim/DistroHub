@@ -1,5 +1,7 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
 @inject CustomAuthStateProvider Auth
+@inject CartService Cart
 @inject NavigationManager Nav
 
 <nav class="navbar navbar-expand navbar-dark bg-dark px-3">
@@ -18,6 +20,16 @@
         </AuthorizeView>
         <AuthorizeView Roles="Shopkeeper">
             <li class="nav-item"><a class="nav-link" href="/shop">Dashboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="/shop/browse">Browse</a></li>
+            <li class="nav-item">
+                <a class="nav-link" href="/shop/cart">
+                    Cart
+                    @if (Cart.Count > 0)
+                    {
+                        <span class="badge rounded-pill bg-warning text-dark ms-1">@Cart.Count</span>
+                    }
+                </a>
+            </li>
         </AuthorizeView>
     </ul>
     <AuthorizeView>
@@ -45,9 +57,21 @@
 </div>
 
 @code {
+    protected override void OnInitialized() => Cart.Changed += OnCartChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Cart.EnsureLoadedAsync();
+    }
+
+    private void OnCartChanged() => InvokeAsync(StateHasChanged);
+
     private async Task Logout()
     {
+        await Cart.ClearAsync();
         await Auth.SignOutAsync();
         Nav.NavigateTo("/login");
     }
+
+    public void Dispose() => Cart.Changed -= OnCartChanged;
 }

@@ -1,6 +1,51 @@
 ﻿@page "/shop"
 @layout ShopLayout
+@inject CartService Cart
 
-<PageTitle>Shopkeeper</PageTitle>
-<h3>Shopkeeper Dashboard</h3>
-<p>Coming in Phase 5: browse products, compare distributors, place orders.</p>
+<PageTitle>Shop</PageTitle>
+
+<h3 class="mb-1">Welcome back</h3>
+<p class="text-muted mb-4">@businessName</p>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5>Browse products</h5>
+                <p class="text-muted">Search the catalog and compare distributor prices.</p>
+                <a class="btn btn-primary" href="/shop/browse">Start browsing</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5>My cart</h5>
+                <p class="text-muted">@Cart.Count product(s) in your cart.</p>
+                <a class="btn btn-outline-primary" href="/shop/cart">View cart</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5>My orders</h5>
+                <p class="text-muted">Order tracking arrives in the next phase.</p>
+                <button class="btn btn-outline-secondary" disabled>Coming soon</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Task<AuthenticationState>? AuthTask { get; set; }
+
+    private string? businessName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthTask!;
+        businessName = state.User.FindFirst("BusinessName")?.Value;
+        await Cart.EnsureLoadedAsync();
+    }
+}

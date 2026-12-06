@@ -1,0 +1,201 @@
+﻿@page "/shop/compare/{ProductId:int}"
+@layout ShopLayout
+@inject ShopService Shop
+@inject CartService Cart
+
+<PageTitle>Compare prices</PageTitle>
+
+<a href="/shop/browse" class="small">&larr; Back to products</a>
+
+@if (loading)
+{
+    <div class="text-center p-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (product == null)
+{
+    <div class="alert alert-warning mt-3">This product isn't available.</div>
+}
+else
+{
+    <h3 class="mt-2 mb-0">@product.Name</h3>
+    <div class="text-muted mb-3">@product.Brand | @product.CategoryName | @product.UnitType @PackText</div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert alert-success">@message <a href="/shop/cart">View cart</a></div>
+    }
+
+    @if (rows.Count == 0)
+    {
+        <div class="alert alert-light border">No distributor is selling this product right now.</div>
+    }
+    else
+    {
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="row g-3 align-items-center">
+                    <div class="col-auto">
+                        <label class="form-label mb-1">How many do you want to buy? (@product.UnitType)</label>
+                        <input type="number" min="1" class="form-control" style="width:160px"
+                               @bind="qty" @bind:event="oninput" @bind:after="Recalc" />
+                    </div>
+                    <div class="col">
+                        @if (best != null)
+                        {
+                            <div class="alert alert-success mb-0">
+                                Best for @Qty: <strong>@best.DistributorName</strong> at
+                                Rs. @Fmt(Eff(best)) each (Rs. @Fmt(Eff(best) * Qty) total).
+                                @if (saving > 0)
+                                {
+                                    <span>You save <strong>Rs. @Fmt(saving)</strong> compared to the priciest option.</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning mb-0">
+                                No distributor can supply @Qty right now. Check the minimum order and stock columns.
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Distributor</th>
+                        <th>Normal price</th>
+                        <th>Bulk offers</th>
+                        <th>For @Qty</th>
+                        <th>Stock</th>
+                        <th>Min order</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        var ok = Eligible(r);
+                        var eff = Eff(r);
+                        <tr class="@(r == best ? "table-success" : "")">
+                            <td>
+                                <div class="fw-semibold">@r.DistributorName</div>
+                                <div class="small text-muted">@r.DistributorCity</div>
+                                @if (r == best)
+                                {
+                                    <span class="badge bg-success me-1">Best for @Qty</span>
+                                }
+                                @if (r.PriceRank == 1)
+                                {
+                                    <span class="badge bg-primary me-1">Lowest normal price</span>
+                                }
+                                @if (r.BulkPrice != null && r.BulkRank == 1)
+                                {
+                                    <span class="badge bg-info text-dark">Best bulk deal</span>
+                                }
+                            </td>
+                            <td>Rs. @Fmt(r.Price)</td>
+                            <td>
+                                @foreach (var t in tiers[r.DistributorProductId])
+                                {
+                                    <div class="small">@t.MinQty+ units: Rs. @Fmt(t.DiscountedPrice)</div>
+                                }
+                                @if (!tiers[r.DistributorProductId].Any())
+                                {
+                                    <span class="text-muted small">None</span>
+                                }
+                            </td>
+                            <td>
+                                @if (ok)
+                                {
+                                    <div class="fw-bold">Rs. @Fmt(eff) each</div>
+                                    <div class="small text-muted">Total Rs. @Fmt(eff * Qty)</div>
+                                    @if (eff < r.Price)
+                                    {
+                                        <span class="badge bg-success">Bulk price applied</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="small text-danger">@WhyNot(r)</span>
+                                }
+                            </td>
+                            <td>@r.Stock</td>
+                            <td>@r.MinOrderQty</td>
+                            <td class="text-end">
+                                <button class="btn btn-primary btn-sm" disabled="@(!ok)" @onclick="() => AddToCart(r)">
+                                    Add @Qty to cart
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int ProductId { get; set; }
+
+    private Product? product;
+    private List<ProductComparison> rows = new();
+    private ILookup<int, BulkTier> tiers = Enumerable.Empty<BulkTier>().ToLookup(t => t.DistributorProductId);
+    private ProductComparison? best;
+    private decimal saving;
+    private int qty = 1;
+    private int loadedId;
+    private bool loading = true;
+    private string? message;
+
+    private int Qty => Math.Max(1, qty);
+
+    private string PackText => string.IsNullOrEmpty(product?.PackSize) ? "" : $"({product!.PackSize})";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId == ProductId) return;   // don't reload (and wipe messages) on unrelated re-renders
+        loadedId = ProductId;
+
+        loading = true;
+        message = null;
+        qty = 1;
+
+        product = await Shop.GetProductAsync(ProductId);
+        rows = product == null ? new List<ProductComparison>() : await Shop.GetComparisonAsync(ProductId);
+        var allTiers = await Shop.GetTiersForListingsAsync(rows.Select(r => r.DistributorProductId));
+        tiers = allTiers.ToLookup(t => t.DistributorProductId);
+
+        Recalc();
+        loading = false;
+    }
+
+    private decimal Eff(ProductComparison r) =>
+        PricingHelper.UnitPrice(r.Price, tiers[r.DistributorProductId], Qty);
+
+    private bool Eligible(ProductComparison r) =>
+        r.Stock > 0 && Qty >= r.MinOrderQty && Qty <= r.Stock;
+
+    private string WhyNot(ProductComparison r) =>
+        r.Stock == 0 ? "Out of stock"
+        : Qty < r.MinOrderQty ? $"Minimum order is {r.MinOrderQty}"
+        : $"Only {r.Stock} in stock";
+
+    private void Recalc()
+    {
+        var eligible = rows.Where(Eligible).ToList();
+        best = eligible.OrderBy(Eff).ThenBy(r => r.DistributorName).FirstOrDefault();
+        saving = eligible.Count > 1 ? (eligible.Max(Eff) - eligible.Min(Eff)) * Qty : 0;
+    }
+
+    private async Task AddToCart(ProductComparison r)
+    {
+        await Cart.AddAsync(r.DistributorProductId, Qty);
+        message = $"Added {Qty} x {r.ProductName} from {r.DistributorName} to your cart.";
+    }
+
+    private static string Fmt(decimal v) => v.ToString("#,##0.##");
+}
