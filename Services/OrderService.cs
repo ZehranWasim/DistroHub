@@ -1,4 +1,4 @@
-﻿using DistroHub.Data;
+using DistroHub.Data;
 using DistroHub.Models;
 using Microsoft.Data.SqlClient;
 
@@ -24,7 +24,6 @@ public class ShopOrderSummary
     public int ItemCount { get; set; }
 }
 
-// The same rules the cart page uses, shared with checkout
 public static class CartRules
 {
     public static string? Issue(CartLineView l, int qty)
@@ -47,13 +46,10 @@ public class OrderService
         public CheckoutException(string message) : base(message) { }
     }
 
-    // ---------------- Checkout ----------------
-
     public async Task<CheckoutResult> PlaceOrdersAsync(
         int shopkeeperId, IEnumerable<CartItem> cartItems, string? notes)
     {
         var result = new CheckoutResult();
-
         var items = cartItems
             .Where(i => i.Qty > 0)
             .GroupBy(i => i.ListingId)
@@ -69,7 +65,6 @@ public class OrderService
         notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         if (notes != null && notes.Length > 250) notes = notes[..250];
 
-        // group cart lines by the distributor who owns each listing
         var byDistributor = new Dictionary<int, List<CartItem>>();
         foreach (var item in items)
         {
@@ -87,7 +82,6 @@ public class OrderService
             list.Add(item);
         }
 
-        // one transaction (= one order) per distributor
         foreach (var (distributorId, group) in byDistributor)
         {
             var (ok, orderId, error) = await PlaceSingleOrderAsync(shopkeeperId, distributorId, group, notes);
@@ -118,7 +112,6 @@ public class OrderService
         {
             var lines = new List<(int ListingId, int Qty, decimal UnitPrice)>();
 
-            // 1. lock, validate and price every line (sorted by id so two checkouts can't deadlock)
             foreach (var item in items.OrderBy(i => i.ListingId))
             {
                 int stock = 0, minQty = 0;
@@ -161,7 +154,6 @@ public class OrderService
                 lines.Add((item.ListingId, item.Qty, unitPrice));
             }
 
-            // 2. create the order
             int orderId;
             await using (var cmdOrder = new SqlCommand(
                 @"INSERT INTO Orders (ShopkeeperId, DistributorId, Status, TotalAmount, Notes)
@@ -174,7 +166,6 @@ public class OrderService
                 orderId = Convert.ToInt32(await cmdOrder.ExecuteScalarAsync());
             }
 
-            // 3. items + stock reduction (the guard "Stock >= @Qty" makes overselling impossible)
             foreach (var l in lines)
             {
                 await using (var cmdItem = new SqlCommand(
@@ -200,7 +191,6 @@ public class OrderService
                 }
             }
 
-            // 4. total
             await using (var cmdTotal = new SqlCommand(
                 @"UPDATE Orders
                   SET TotalAmount = (SELECT SUM(LineTotal) FROM OrderItems WHERE OrderId = @O)
@@ -224,8 +214,6 @@ public class OrderService
             return (false, 0, $"{distName}: the order could not be placed ({ex.Message})");
         }
     }
-
-    // ---------------- My orders ----------------
 
     public Task<List<ShopOrderSummary>> GetMyOrdersAsync(int shopkeeperId, string? status) =>
         _db.QueryAsync(
@@ -271,7 +259,6 @@ public class OrderService
             },
             new[] { DbHelper.Param("@OrderId", orderId), DbHelper.Param("@S", shopkeeperId) });
 
-    // Shopkeepers can only cancel while the order is still Pending. Stock is returned.
     public async Task<(bool Success, string Message)> CancelOrderAsync(int shopkeeperId, int orderId)
     {
         await using var conn = _db.CreateConnection();
