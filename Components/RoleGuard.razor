@@ -1,1 +1,23 @@
-﻿
+<AuthorizeView Roles="@Roles">
+	<Authorized>
+		@ChildContent
+	</Authorized>
+	<NotAuthorized>
+		@if (context.User.Identity?.IsAuthenticated == true)
+		{
+			<div class="alert alert-danger m-4">Access denied. You don't have permission to view this page.</div>
+		}
+		else
+		{
+			<RedirectToLogin />
+		}
+	</NotAuthorized>
+</AuthorizeView>
+
+@code {
+	[Parameter, EditorRequired]
+	public string Roles { get; set; } = string.Empty;
+
+	[Parameter]
+	public RenderFragment? ChildContent { get; set; }
+}
